@@ -1,0 +1,543 @@
+---
+title: "Data Transformations & Manipulation with dplyr"
+author: "Priscilla Anim"
+date: today
+format:
+  html:
+    self-contained: true
+    embed-resources: true
+    toc: true
+execute:
+  error: true
+  eval: true  # Evaluate code
+  echo: true  # Show code
+  warning: false  # Suppress warnings
+  message: false  # Suppress messages
+---
+
+Transforming: creating new variables, summary columns, modifying existing variables
+
+Manipulating: renaming variables, reordering rows or columns, subsetting by rows or columns, etc.
+
+For this activity, we will be using the tidyverse package and a data set on all flights departing from the four largest Michigan airports between 2019 and 2021: Detroit (DTW), Lansing (LAN), Grand Rapids (GRR), and Flint (FNT) obtained via the anyflights R package. This package facilitates obtaining air travel and weather data for airports across the United States.
+
+
+Load packages necessary for this activity using the code below. Note: you may need to install packages beforehand by using the install.packages() function and the package name in quotes.
+
+```{r}
+library(tidyverse)
+library(skimr)
+library(scales)
+library(flextable)
+library(mice)
+library(naniar)
+```
+
+Download this CSV file miFlights2019-2021.csv, and move it into the same folder as your Quarto (.qmd) file. Then, import it into R creating an object called michigan_flights.
+
+# Import and EDA
+```{r}
+#Importing the data
+michigan_flights <- read_csv("/home/animp/miFlights2019-2021.csv")
+```
+
+Use the skim() function to explore characteristics of the data set.
+
+```{r}
+skim(michigan_flights)
+```
+
+How many variables and how many observations are in this data set?
+There are 463818 observations and 37 variabels in the dataset. This is because Variables are for the columns of a dataset
+
+Are there any notable patterns of missing values?
+Yes there are missing values in the dataset
+```{r}
+skim(michigan_flights) |>
+  select (skim_variable, n_missing)
+```
+
+Create a bar chart showing how many flights departed out of each airport `(origin)` using the count() and geom_col() functions. Also sort the bars by descending height using the fct_reorder() function.
+
+```{r}
+michigan_flights |>
+  count(origin) |>
+  ggplot(aes(x=fct_reorder(origin, n,.desc= TRUE), y=n)) +
+geom_col() +
+  scale_y_continuous(labels = scales :: comma,
+                     expand =expansion(mult = c(0,0.1))) +
+  labs(title = "Flights that departed out of each airport",
+           subtitle = "Michigan flights, 2019-2021",
+           x = "Origin of Airport",
+           y = "Number of Flights",
+           caption = "Data Scource : Airflights R package") +
+  ggthemes::theme_few(base_size = 16)
+```
+
+Reproduce the same bar chart using geom_bar(). Hint: one way to sort the bars by height with geom_bar() is to use the fct_infreq() function. (doing the same work, but you want to try it with geom_bar.)
+
+```{r}
+#We want to replicate the same thing but using geom_bar instaed of geom_col
+michigan_flights |>
+  ggplot(aes(x = fct_infreq(origin))) +
+  geom_bar() +
+  scale_y_continuous(labels = scales :: comma,
+                     expand = expansion(mult = c(0,0.1))) +
+  labs(title = "Fligts that departed in each Airport",
+       subtitle = "Michigan flights , 2019-2021",
+       x = "Origin of Airport",
+       y = "Number of Flights",
+       caption = "Data Source : Airport R package")
+  
+```
+Selecting all flights on January 1st in the data set, create a new object called january_flights.
+
+```{r}
+january_flights <- michigan_flights |>
+  filter(month ==1, day == 1)
+```
+
+# Suppose we want to create a data set called december25 that contains flight data from December 25th. What code would we need using the filter() function to create december25?
+
+```{r}
+december25 <- michigan_flights |>
+  filter(month ==12, day ==25)
+```
+
+# Find all flights that departed in November or December, creating an object called november_december.
+```{r}
+november_december <- michigan_flights |>
+  filter(month == 11 | month == 12)
+```
+
+# Find all flights that departed in November or December using the %in% operator, creating an object called november_december.
+
+```{r}
+november_december <- michigan_flights |>
+  filter(month %in% c(11,12)) ## This is the same code or similar since it gives the same results but this uses %in% to make analysis to the months
+```
+
+# Select all flights except those in the months of November and December using !.
+
+```{r}
+# Michigan flights not in the month of november and december
+michigan_flights |>
+  filter(!month %in% c(11,12))
+```
+```{r}
+# Michigan flights not in the month of november and december
+not_november_december <- michigan_flights |>
+  filter (!(month == 11 & month == 12))
+```
+
+Knowing that arr_delay and dep_delay represent the arrival and departure delays in minutes respectively, what data set is produced using the code below?
+
+```{r}
+dplyr::filter(michigan_flights, !(arr_delay > 120 | dep_delay > 120))
+dplyr::filter(michigan_flights, arr_delay <= 120, dep_delay <= 120)
+```
+
+# Missing values and filter()
+Missing values in R are represented using NA, and are an important consideration when using filter().
+
+Create a new object called `michigan_flights_complete` where all departure times are `non-missing`, and `michigan_flights_miss` where all departure times are missing
+
+```{r}
+# Creating michigan_flights_complete where all the departure times are non missing
+michigan_flights_complete <- michigan_flights |>
+  filter(!is.na(dep_time))
+
+
+# Creating michigan_flights_miss where all the departure times are missing
+michigan_flights_miss <- michigan_flights |>
+  filter(is.na(dep_time))
+
+```
+
+Sort michigan_flights by the day of the flight (smallest to largest), and print the first 4 columns and 5 rows of the resulting data set using the slice_head() function.
+```{r}
+arrange(michigan_flights, desc(day)) |>
+  dplyr::select(year:dep_time) |>
+  slice_head(n = 5)
+```
+
+# ARRANGE
+
+Sort michigan_flights by the year, month, and day of the flight.
+```{r}
+arrange(michigan_flights, year, month, day)
+```
+## You try
+Sort `michigan_flights` to find the 3 most delayed flights (arr_delay), and the 3 that left the earliest relative to their scheduled departure (dep_delay).
+```{r}
+# The 3 flights that delayed
+michigan_flights |>
+arrange(desc(arr_delay)) |>
+  slice_head(n =3)
+
+
+# The 3 flights that arrived earliest
+michigan_flights |>
+arrange(dep_delay) |>
+  slice_head(n =3)
+
+```
+
+Sort michigan_flights to find the fastest (highest speed) flights using a function of the variables distance and air_time (not plane_speed).
+```{r}
+michigan_flights |>
+arrange(distance/air_time) |>
+  slice_head(n =3)
+```
+
+For flights coming out of GRR, find the 3 flights that traveled the farthest (distance) and that arrived the earliest in the morning (arr_time) simultaneously.
+
+```{r}
+michigan_flights |>
+  dplyr::filter(origin == "GRR") |>
+  arrange(desc(distance), arr_time) |>
+  slice_head(n = 3)
+  
+```
+
+Select columns with select() this is to subset columns or to rearrage columns.
+The most basic way to use `select()` is to specify columns to keep by name.
+
+The select() function allows us to hone in on a useful subset using operations based on the names or positions of the variables.
+
+Select columns by name
+```{r}
+michigan_flights |> 
+  dplyr::select(year, month, day)
+```
+We can list the names of columns out separated by commas, or use a colon to select sets of contiguous columns as well:
+Selecting contiguous columns
+```{r}
+michigan_flights |> 
+  dplyr::select(year:day)
+```
+ Drop the year and month columns from michigan_flights creating a new data set called flights_dropped.
+```{r}
+flights_dropped <- michigan_flights |>
+  dplyr::select(-year, -month)
+```
+
+We can also drop sets of contiguous or touching columns.
+Drop all variables between year and day columns (inclusive) from michigan_flights creating a new data set called flights_dropped2.
+
+```{r}
+flights_dropped2 <- michigan_flights |>
+  dplyr::select(-c(year:day))
+```
+
+The everything() helper function is especially used for rearranging columns.
+
+```{r}
+michigan_flights |> 
+  dplyr::select(time_hour, air_time, everything())
+```
+
+## You try
+Create a subset of the michigan_flights data set called time_flights that only contains variables that end with the word “time”.
+1. Create a subset of the michigan_flights data set called time_flights that only contains variables that end with the word “time”.
+
+```{r}
+time_flights <- michigan_flights |>
+  dplyr::select(ends_with("time"))
+```
+
+
+2. Create a new data frame called departure_info that only has variables that start with “dep”
+
+```{r}
+departure_info <- michigan_flights |>
+  dplyr::select(starts_with("dep"))
+```
+
+3. Create a new data frame called new_flights by rearranging the columns of the full michigan_flights data set so that flight number (flight), origin (origin), and destination (dest) are provided first, then all other columns except the tail number (tailnum).
+
+```{r}
+new_flights <- michigan_flights |>
+  select(flight, origin, dest, everything(), -tailnum)
+
+```
+
+Add new variables with mutate()
+Adding a new column to the previous dataset that we have.
+
+We can create a new variable, gain, that is a function of existing variables in michigan_flights:
+Extend the provided code with a single `mutate()` call to create a new table, flight_speeds, containing a variable speed that gives the average flight speed in miles per hour, calculated from the `distance` and air_time variables.
+
+```{r}
+flights_sml <- michigan_flights |> 
+  dplyr::select(ends_with("delay"), distance, air_time)
+
+flight_speed <- flights_sml |> 
+  mutate(gain = dep_delay - arr_delay,
+         speed = (distance / air_time) * 60)
+```
+
+Create a plot showing the relationship between the speed and time gain of each flight, adding appropriate axis and title labels.
+
+```{r}
+# Making a scatter plot
+#| cache: true ## This makes codes to run easier and way faster. You only do this when the code chunk takes a long time.
+flight_speed |>
+  slice_sample(n = 1000) |># To select a random sample for the entire data set
+  ggplot(aes(x = speed, y =gain,
+             color = air_time)) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(se = FALSE, color = "black", linewidth = 0.5) + #Linewidth make changes to the line size
+  scale_color_viridis_c() + ## This is a color_blind continuous for the data
+  labs(title = "Flights gain in minutes by average speed",
+       subtitle = "Michigan Flights 2019-2021",
+       x = "Average Flight speed (mph)",
+       color = "Air time(minutes)",
+       y = "Gain(minutes)",
+       caption = "Data Source: Airflights R package") +
+   guides(color = guide_colorbar(title.position = "top", title.hjust = 0.5)) +
+   ggthemes::theme_few(base_size = 16) +
+   theme(legend.position = "bottom",
+         text = element_text(face = "bold"),
+         legend.text = element_text(size = 8))
+```
+
+TUESDAY CLASS
+Group-wise operations and statistics with group_by() & summarize()
+
+Calculating grpoup-level summary statistics for one categorical variable like `year`.
+
+```{r}
+# Calculating average departure delay by year
+michigan_flights |> 
+  group_by(year) |> 
+summarize(avg_dep_delay = mean(dep_delay, na.rm = TRUE))
+```
+
+We can also group by multiple variables simultaneously to group by different combinations of variables.
+```{r}
+daily_delays <- michigan_flights |> 
+  group_by(year, month, day) |> 
+summarize(delay = mean(dep_delay, na.rm = TRUE)) |> 
+mutate(Date = make_date(year, month, day))
+
+daily_delays |> 
+  ggplot(aes(x = Date, y = delay)) +
+  geom_point() + 
+  labs(y = "Delay (min)",
+       title = "Flight delays over time")
+```
+Use group_by to make analysis on the average flights
+## Waterfall chart
+
+```{r}
+# Calculating average arrival delay by carrier
+delay_summary <- michigan_flights |> 
+  group_by(carrier_name) |> 
+  summarize(avg_arrival_delay = mean(arr_delay, na.rm = TRUE))
+
+
+# Cleaning carrier name variable
+delay_summary <- delay_summary |> 
+  dplyr::mutate(carrier_name = str_remove_all(carrier_name, pattern = " d/b/a aha!"))
+```
+
+Reproduce the waterfall plot below using this summary table and the colors c("#D55E00", "#0072B2") and adding a `theme(axis.text.x = element_text(angle = 45, vjust = 1, size = 8, hjust = 1), text = element_text(face = "bold"))` layer.
+
+```{r}
+# Recreating the waterfall chart
+delay_summary |>
+  ggplot(aes(x = fct_reorder(carrier_name, avg_arrival_delay),
+             y = avg_arrival_delay,
+             fill = avg_arrival_delay > 0)) +
+  geom_col() +
+  scale_fill_manual(values = c("#0072B2", "#D55E00")) +
+  labs(title = "Average arrival delays by airline company",
+       subtitle = "Michigan flights, 2019-2021",
+       x = "Carrier",
+       y = "Average arrival delay (minutes",
+       Caption ="Data Scource: anyflights R package") +
+theme_bw(base_size = 16) +
+  theme(axis.text.x = element_text(angle = 45, vjust = 1, size = 8, hjust = 1),
+        text = element_text(face = "bold"),
+        legend.position = "none")
+```
+Summary or an inteepretation: ExpressJet Airlines was the worst since it delayed on its arrival and Endeavor Air line was the best since it arrived 5 minutes earlier.
+
+
+## You try
+Create a data frame summarizing the median flight delay (arr_delay) by month. Which month has the worst delays? In which month are flights most early / on-time?
+```{r}
+# Calculating the median delay by month
+monthly_delays <- michigan_flights |>
+  group_by(month) |>
+  summarize(Delay = median(arr_delay, na.rm = TRUE))
+      #      mean_arr_delay = mean(arr_delay, na.rm = TRUE))
+
+# Display table of monthly delays
+monthly_delays |>
+  gt::gt()
+```
+
+
+Which type of plot would be most useful for displaying the typical delay each month? Creating and viewing this plot, are there any apparent trends?
+```{r}
+# Making a line chart
+monthly_delays |>
+  ggplot(aes(x = month, y = Delay)) +
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = seq(1,12, by =1)) + # this is to gte the months
+  labs(title = "Monthly Delays",
+       subtitle = "Michigan flights, 2019-2021",
+       x = "Month",
+       y = "Median Arrival Delay (minutes)",
+       caption = "Data Source: anyflights R package") +
+  theme_bw()
+```
+Winter months are better because they are in their negatives.
+
+Extend the plot with the median monthly flight delays by faceting by where the flight departed from (origin). You will need to use group_by() again to do this. What are your observations?
+```{r}
+# Calculating median delay by month
+monthly_delays <- michigan_flights |>
+  group_by(month, origin) |>
+  summarize(Delay = median(arr_delay, na.rm = TRUE))
+
+# Making a line chart
+monthly_delays |>
+  mutate(month = lubridate::month(month, label = TRUE)) |>
+  ggplot(aes(x = month, y = Delay, group = 1)) +
+  geom_line() +
+  geom_point() +
+  facet_grid(origin ~.) +
+  labs(title = "Monthly Delays",
+       subtitle = "Michigan flights, 2019-2021",
+       x = "Month",
+       y = "Median Arrival Delay (minutes)",
+       caption = "Data Source: anyflights R package") +
+  theme_bw()
+```
+# Handling missing values
+
+Use the gg_miss_var() function from the naniar package to visualize missingness for each variable individually using a lollipop chart.
+
+```{r}
+# Creating a lollipop chart for missingness
+michigan_flights |>
+gg_miss_var(show_pct = TRUE)
+```
+
+Reproduce the visualization below using the facet argument with gg_miss_var().
+```{r}
+#| fig-height: 10
+# Creating a lollipop chart for missingness for a facet grid
+michigan_flights |>
+gg_miss_var(show_pct = TRUE, facet = origin) +
+  theme(axis.text.y = element_text(size = 8))
+```
+
+```{r}
+#| fig-height: 10
+# Creating a lollipop chart
+faceted_lollipop <- michigan_flights |>
+gg_miss_var(show_pct = TRUE, facet = origin) +
+  theme(axis.text.y = element_text(size = 8))
+
+# Saving the visualization
+ggsave(faceted_lollipop, file = "faceted_lollipop.png",
+       height = 10, width = 7)
+
+# Including the image back in
+knitr::include_graphics("faceted_lollipop.png")
+```
+
+ Another way to visualize this missingness is using the `gg_miss_fct()` function from the naniar package. Recreate the heat map showing missingness for each variable depending on the origin airport using the `gg_miss_fct()` function.
+```{r}
+# Creating a heatmap
+michigan_flights |>
+  dplyr::select(origin, dest, carrier_name, contains(c("time", "delay"))) |>
+  gg_miss_fct(fct = origin)
+```
+
+ Use the gg_miss_upset() function to visualize the joint missingness of some variables related to the weather.
+```{r}
+# exploring co-occurrence of missingness among quantitative variables
+michigan_flights |>
+  dplyr::select(precip, temp, dewp, humid, pressure) |>
+gg_miss_upset()
+```
+
+# You try
+1. Use the `gg_miss_fct()`
+function from the naniar package to visualize missingness for each variable depending on the carrier.
+```{r}
+#| fig-height: 7
+# Creating a heatmap
+michigan_flights |>
+  dplyr::select(origin, dest, carrier_name, contains(c("time", "delay"))) |>
+  gg_miss_fct(fct = carrier_name)
+```
+
+
+2. Use the gg_miss_upset() function to visualize the joint missingness of variables related to delays by selecting the variables dep_time through arr_delay. Hint: use the nsets argument to specify more cross-sections of variables.
+
+```{r}
+# exploring co-occurrence of missingness among quantitative variables
+michigan_flights |>
+  dplyr::select(sched_dep_time,sched_arr_time, dep_time, dep_delay, dep_delay, arr_time, arr_delay) |>
+gg_miss_upset(nsets = 6)
+```
+
+Single imputation with tidymodels
+To demonstrate how to implement single-imputation using the tidymodels package, we use the penguins data set.
+```{r}
+# Load libraries
+library(tidymodels)
+library(palmerpenguins)
+
+# Load the penguins data
+data(penguins)
+
+# Visualize missing values with naniar
+gg_miss_var(penguins, show_pct = TRUE)
+```
+
+```{r}
+# Create function to implement single imputation using tidymodels
+single_imputation <- function(missing_data, variable, method = "knn", n_neighbors = 5, n_trees = 25) {
+  
+  # Create the recipe for imputation based on the method argument
+  imputation_recipe <- recipe( ~ ., data = missing_data)
+  
+  # Use either KNN or bagged decision trees for the specified variable
+  if (method == "knn") {
+    imputation_recipe <- imputation_recipe |>
+      step_impute_knn(all_of(variable), neighbors = n_neighbors)
+  } else if (method == "bagged_trees") {
+    imputation_recipe <- imputation_recipe |>
+      step_impute_bag(all_of(variable), trees = n_trees)
+  }
+  
+  # Prepare and bake the recipe to implement the imputation
+  imputed_data <- bake(prep(imputation_recipe, training = missing_data), 
+                       new_data = NULL)
+  
+  return(imputed_data)
+}
+
+```
+
+
+# You try
+1. For the Palmer Penguins data, if penguins on certain islands were more difficult to collect data on than others, which missing data assumption would be most appropriate? In this case, we are not able to collect any data on penguins from one particular island. 
+
+Answer: MNAR
+
+2. For the Palmer Penguins data, if penguins on certain islands were more difficult to collect data on than others, which missing data assumption would be most appropriate? In this case, we are not able to collect any data on penguins from one particular island. 
+
+Answer: MCAR
+
+3. For the Palmer Penguins data, if a particular sex of the penguins was more difficult to identify correctly, which missing data assumption would be most appropriate? In this case, suppose we are able to collect other biological measurements on the penguins, but just the sex is sometimes missing.
+
+ Answer: MAR
